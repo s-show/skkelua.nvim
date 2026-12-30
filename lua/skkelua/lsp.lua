@@ -263,11 +263,11 @@ local function make_completion_list()
 	if not skkelua.is_enabled() or not supported then
 		return empty
 	end
-	-- 入力の末尾に変換していない romaji が残っている間 (▽けn, ▽おく*r) は
-	-- 候補を出さない。入力がすべてかなになった時点 (▽けん) だけ表示する
-	-- (送りありの未確定 romaji も feed に入る)
+	-- 送りなし入力 (▽かんじ) の末尾に変換していない romaji が残っている間
+	-- (▽けn) は候補を出さない。入力がすべてかなになった時点 (▽けん) だけ
+	-- 表示する。送りあり入力のプレビュー候補 (▽おく*r) は従来どおり出す
 	local state = require("skkelua.store").get_context().state
-	if state.type == "input" and state.feed ~= "" then
+	if state.type == "input" and state.mode == "okurinasi" and state.feed ~= "" then
 		return empty
 	end
 	local pre_edit = skkelua.get_pre_edit()
