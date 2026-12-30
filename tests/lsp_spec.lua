@@ -288,7 +288,7 @@ local function setup_state(keys)
 	return pre_edit
 end
 
-t.test("completion during okuriari input", function()
+t.test("no candidates while okuri romaji is pending", function()
 	local skkelua = require("skkelua")
 	local lib = require("skkelua.store").get_library()
 	lib:register_henkan_result("okuriari", "おくr", "送")
@@ -296,37 +296,15 @@ t.test("completion during okuriari input", function()
 	skkelua.config({ completion = { enabled = true } })
 	skkelua._handle_request("enable", {}, vim_status)
 
-	-- ▽おく*r (送りのローマ字だけがある状態)
+	-- ▽おく*r: 送りがまだ romaji (feed=r) なので候補を出さない
 	local pre_edit = setup_state({ "O", "k", "u", "R" })
 	t.assert_equals("▽おく*r", pre_edit)
 	t.assert_equals("input:okuriari", skkelua.phase())
-
-	local list = require("skkelua.lsp")._make_completion_list()
-	t.assert_true(#list.items > 0, "okuriari candidates should be present")
-
-	local by_label = {}
-	for _, item in ipairs(list.items) do
-		by_label[item.label] = item
-	end
-	-- 語幹 + ありうる送り仮名の完成形が並ぶ
-	t.assert_true(by_label["送り"] ~= nil)
-	t.assert_true(by_label["送る"] ~= nil)
-	t.assert_true(by_label["遅れ"] ~= nil)
-	-- 完成しない送り (っ を作る rr など) は含まれない
-	t.assert_equals(nil, by_label["送っ"])
-
-	local okuri = by_label["送り"]
-	t.assert_equals("▽おく*r", okuri.filterText)
-	t.assert_equals("送り", okuri.textEdit.newText)
-	t.assert_equals("おくr", okuri.detail)
-	t.assert_equals(
-		{ skkelua = true, midasi = "おくr", word = "送", type = "okuriari", okuri = "り", text = "送り" },
-		okuri.data
-	)
+	t.assert_equals(0, #require("skkelua.lsp")._make_completion_list().items)
 	vim.cmd.bwipeout({ bang = true })
 end)
 
-t.test("okuriari completion with confirmed sokuon", function()
+t.test("okuriari completion with confirmed sokuon is hidden while romaji is pending", function()
 	local skkelua = require("skkelua")
 	local config = require("skkelua.config").config
 	local lib = require("skkelua.store").get_library()
@@ -335,34 +313,10 @@ t.test("okuriari completion with confirmed sokuon", function()
 	skkelua.config({ completion = { enabled = true } })
 	skkelua._handle_request("enable", {}, vim_status)
 
-	-- ▽うたが*っt (okuriFeed=っ が確定済みで feed=t が残る状態)
+	-- ▽うたが*っt (okuriFeed=っ が確定済みで feed=t が残る): romaji が残る間は候補を出さない
 	local pre_edit = setup_state({ "U", "t", "a", "g", "a", "T", "t" })
 	t.assert_equals("▽うたが*っt", pre_edit)
-
-	local list = require("skkelua.lsp")._make_completion_list()
-	local by_label = {}
-	for _, item in ipairs(list.items) do
-		by_label[item.label] = item
-	end
-	t.assert_true(by_label["疑った"] ~= nil)
-	t.assert_true(by_label["疑って"] ~= nil)
-	t.assert_equals("うたがt", by_label["疑った"].data.midasi)
-	vim.cmd.bwipeout({ bang = true })
-end)
-
-t.test("register item is hidden while okuri is undetermined", function()
-	local skkelua = require("skkelua")
-	local lib = require("skkelua.store").get_library()
-	lib:register_henkan_result("okuriari", "おくr", "送")
-	skkelua.config({ completion = { enabled = true } })
-	skkelua._handle_request("enable", {}, vim_status)
-
-	-- ▽おく*r: 送り仮名が定まらないので [辞書登録] は出ない
-	setup_state({ "O", "k", "u", "R" })
-	local list = require("skkelua.lsp")._make_completion_list()
-	for _, item in ipairs(list.items) do
-		t.assert_true(not item.data.register, "register item should be hidden")
-	end
+	t.assert_equals(0, #require("skkelua.lsp")._make_completion_list().items)
 	vim.cmd.bwipeout({ bang = true })
 end)
 
@@ -457,25 +411,23 @@ t.test("insertOnSelect item shape", function()
 	t.assert_equals("漢字", kanji.textEdit.newText)
 	vim.cmd.bwipeout({ bang = true })
 
-	-- ASCII を含む pre-edit (▽おく*r): フィルタを通すため label に
+	-- ASCII を含む pre-edit (abbrev ▽ov): フィルタを通すため label に
 	-- pre-edit を前置し、表示用の display を data に持つ
-	local lib = require("skkelua.store").get_library()
-	lib:register_henkan_result("okuriari", "おくr", "送")
 	require("skkelua.store").init_context()
-	setup_state({ "O", "k", "u", "R" })
+	setup_state({ "/", "o", "v" })
 	local list2 = require("skkelua.lsp")._make_completion_list()
 	t.assert_true(#list2.items > 0)
-	local okuri_item
+	local raw_item
 	for _, item in ipairs(list2.items) do
-		if item.data.display == "送り" then
-			okuri_item = item
+		if item.data and item.data.raw then
+			raw_item = item
+		end
 	end
-	end
-	t.assert_true(okuri_item ~= nil)
-	t.assert_equals("▽おく*r送り", okuri_item.label)
-	t.assert_equals(nil, okuri_item.filterText)
-	t.assert_equals(vim.lsp.protocol.InsertTextFormat.PlainText, okuri_item.insertTextFormat)
-	t.assert_equals("送り", okuri_item.textEdit.newText)
+	t.assert_true(raw_item ~= nil)
+	t.assert_equals("▽ov ov", raw_item.label)
+	t.assert_equals(nil, raw_item.filterText)
+	t.assert_equals(vim.lsp.protocol.InsertTextFormat.PlainText, raw_item.insertTextFormat)
+	t.assert_equals(" ov", raw_item.textEdit.newText)
 	vim.cmd.bwipeout({ bang = true })
 end)
 
