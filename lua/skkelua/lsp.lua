@@ -263,6 +263,13 @@ local function make_completion_list()
 	if not skkelua.is_enabled() or not supported then
 		return empty
 	end
+	-- 入力の末尾に変換していない romaji が残っている間 (▽けn, ▽おく*r) は
+	-- 候補を出さない。入力がすべてかなになった時点 (▽けん) だけ表示する
+	-- (送りありの未確定 romaji も feed に入る)
+	local state = require("skkelua.store").get_context().state
+	if state.type == "input" and state.feed ~= "" then
+		return empty
+	end
 	local pre_edit = skkelua.get_pre_edit()
 	-- 変換入力中はかなが無ければ出さない (henkan は候補が引けているので不要)
 	if pre_edit == "" or (phase ~= "henkan" and skkelua.get_prefix() == "") then
