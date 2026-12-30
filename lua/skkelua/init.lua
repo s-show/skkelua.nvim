@@ -188,20 +188,16 @@ local SELECTION_AWARE_FUNCTIONS = {
 }
 
 --- 補完メニューで選択中の skkelua の候補を、このキーで確定するかどうか。
---- 確定キー (<C-y> / <CR>) は常に確定する。insertOnSelect では選択と同時に
---- 候補がバッファへ入っており、続けて打つキーは (選択挿入中の word を
---- 扱う機能を除き) その候補を確定した上での入力になる。
---- insertOnSelect でない場合、選択は表示上のフォーカスだけなので、
---- 確定キー以外では確定しない (Space は skkelua 自身の候補送りになる)
+--- 確定キー (<C-y> / <CR>) は常に確定する。そのほかのキーは、skkelua の
+--- 候補が選択 (insertOnSelect では選択挿入、さもなくばフォーカス) されていれば
+--- その候補を確定した上での入力になる (選択挿入中の word を扱う機能を除く)。
+--- 候補が選択されていなければ確定しない (従来どおり skkelua への入りに流れる)
 ---@param notation_str string
 ---@param state_type string
 ---@return boolean
 local function should_finalize_completion(notation_str, state_type)
 	if notation_str == "<c-y>" or notation_str == "<cr>" then
 		return true
-	end
-	if not require("skkelua.config").config.completion.insertOnSelect then
-		return false
 	end
 	local name = require("skkelua.keymap").function_name(state_type, notation_str)
 	return not SELECTION_AWARE_FUNCTIONS[name]
