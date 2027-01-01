@@ -38,6 +38,11 @@ local function register_midasi(phase)
 		end
 		return nil
 	end
+	-- 送りなし入力 (▽けn) の末尾に変換していない romaji が残っている間も
+	-- 登録する読みが定まらない
+	if state.feed ~= "" then
+		return nil
+	end
 	return state.henkanFeed
 end
 
