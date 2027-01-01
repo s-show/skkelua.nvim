@@ -334,7 +334,7 @@ function Library:get_completion_result(prefix, feed)
 	local collector = { keys = {}, sets = {} }
 	if #prefix == 0 then
 		return {}
-	elseif require("skkelua.util").char_len(prefix) == 1 then
+	elseif require("skkelua.util").char_len(prefix) == 1 and feed == "" then
 		for _, dic in ipairs(self.dictionaries) do
 			gather_candidates(collector, { { prefix, dic:get_henkan_result("okurinasi", prefix) } })
 		end
