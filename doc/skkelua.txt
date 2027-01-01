@@ -13,6 +13,7 @@ INTERFACE                                                  |skkelua-interface|
   AUTOCMDS                                                  |skkelua-autocmds|
 OPTIONS                                                      |skkelua-options|
 COMPLETION                                                |skkelua-completion|
+  EXTENSION                                     |skkelua-completion-extension|
 MACRO                                                          |skkelua-macro|
 INDICATOR                                                  |skkelua-indicator|
 SOURCES                                                      |skkelua-sources|
@@ -280,7 +281,11 @@ in-process の LSP サーバー (|vim.lsp.start()| の cmd 関数) として実�
 	})
 <
 オプション:
-- enabled (false): 補完機能そのものの有効・無効
+- enabled (false): 組み込みの補完メニューを使うかどうか。true にすると
+  skkelua が insert モードで |skkelua.lsp.start()| のクライアントを attach し、
+  そのクライアントで組み込みの補完を有効にします。応答も組み込みの補完
+  向けに整形されるため、他の補完 UI (|skkelua-completion-extension|) を
+  使う場合は false のままにしてください
 - insertOnSelect (false): 候補の選択 (CTRL-N/CTRL-P でのフォーカス) と
   同時に pre-edit を候補で置き換えます。選択を外す・CTRL-E で中止すると
   元の pre-edit に戻ります。有効化中は buffer-local の 'completeopt' から
@@ -290,8 +295,8 @@ in-process の LSP サーバー (|vim.lsp.start()| の cmd 関数) として実�
   CTRL-P で選択を外すと変換前のひらがなに戻ります。
   insertOnSelect と併用してください
 - abbrevWithSpace (true): abbrev モード (/) の入力そのままの候補 (raw 候補)
-  の前に半角スペースを足すかどうか。true なら ▽overall で " overall"、
-  false なら "overall" が [辞書登録] の下に並びます。
+  の前に半角スペースを足すかどうか。true なら ▽overall で " overall" が
+  [辞書登録] の上に、false なら "overall" が [辞書登録] の下に並びます。
   他の SKK では abbrev モードにこの候補が出ないため、それに合わせる場合は
   false にします
 
@@ -299,7 +304,9 @@ in-process の LSP サーバー (|vim.lsp.start()| の cmd 関数) として実�
 pureSpace (|skkelua-options|) も合わせて有効にすると快適です。
 
 動作:
-- skkelua の有効化時にカレントバッファへ attach し、無効化で外れます
+- insert モードに入るとカレントバッファへ LSP クライアントを attach します。
+  補完メニューの自動表示は skkelua が有効な間だけ働きます (クライアントは
+  無効化後も残ります)
 - 有効化中は buffer-local の 'completeopt' に menuone が足され、候補が
   1 つだけでも補完メニューが開きます (無効化時に復元)
 - ▽ に続くかなの入力 (ひらがながトリガー文字) で自動的に補完が要求され、
@@ -317,8 +324,10 @@ pureSpace (|skkelua-options|) も合わせて有効にすると快適です。
   確定した上での入力になります (insertOnSelect の有無に関係なく。確定キーの
   <C-y> / <CR> と同じ経路を通ります)。候補が選択されていなければキーは
   従来どおり skkelua への入りに流れます (▽ 中の Space は候補送りです)
-- 候補は |v:completed_item| 確定時 (CTRL-Y など) に pre-edit ごと置換され、
-  ユーザー辞書へ登録されます (以後の候補順に反映されます)
+- 候補は確定時 (CTRL-Y など) に pre-edit ごと置換され、ユーザー辞書へ
+  登録されます (以後の候補順に反映されます)。登録は候補の command
+  (|skkelua-completion-extension|) として実行されるため、確定せず閉じた
+  (CTRL-E や <Esc>) 場合は登録されません
 - 候補を未選択のまま CTRL-Y を押すと、変換せずかなのまま確定します
   (デフォルトマップの kakuteiPassThrough、|skkelua-kanatable| 参照)
 - 送りなし入力の候補は、ユーザー辞書で確定した候補 (ランク持ち) が
@@ -333,10 +342,11 @@ pureSpace (|skkelua-options|) も合わせて有効にすると快適です。
   辞書に無い読みでも [辞書登録] だけの補完メニューが開くため、
   変換キーを使わない運用でも単語登録できます
   (送りあり入力では送り仮名が確定するまで表示されません)
-- abbrev モード (/) の入力中は、[辞書登録] の下に入力したアルファベットの
-  前に半角スペースを足したものが並びます (▽overall なら " overall")。
-  abbrevWithSpace (上記) を false にすると半角スペースを足さない
-  入力そのもの (▽overall なら "overall") が並びます。
+- abbrev モード (/) の入力中は、辞書候補と [辞書登録] の間に入力した
+  アルファベットの前に半角スペースを足したものが並びます
+  (▽overall なら " overall")。abbrevWithSpace (上記) を false にすると
+  半角スペースを足さない入力そのもの (▽overall なら "overall") が
+  [辞書登録] の下に並びます。
   いずれの候補の確定でもユーザー辞書には登録されません。
   入力そのものは abbrevWithSpace が true の場合でも <C-y> の
   無変換確定で入力できます
@@ -363,6 +373,56 @@ Note: |vim.lsp.completion.enable()| は最初にバッファの補完状態を�
 autotrigger が失われて候補が自動表示されなくなります。
 
 ==============================================================================
+EXTENSION                                       *skkelua-completion-extension*
+
+外部補完との接続 ~
+
+Neovim 組み込み以外の補完 UI でも、skkelua の候補を LSP 経由で受け取れます。
+候補の生成・辞書の学習・[辞書登録] は skkelua の in-process LSP サーバーが担い、
+UI 側は通常の LSP クライアントとして接続します。UI ごとの設定はありません。
+
+require("skkelua.lsp").start({bufnr}?)                   *skkelua.lsp.start()*
+	{bufnr} (省略時は現在のバッファ) を共有 LSP クライアントへ attach し、
+	client id を返します (起動できなければ nil)。クライアントはバッファ間で
+	共有され、SKK の有効・無効に関係なく残ります。completion.enabled
+	(|skkelua-completion|) が true の場合は skkelua が insert モードで
+	これを呼び、組み込みの補完 UI を有効にします。
+	候補は補完要求の位置 (UTF-8 のバイトオフセット) と、読み込み済み
+	バッファ名 (= URI) から引きます。名前の無いバッファは全て同じ URI に
+	なるため、現在のバッファが要求元として扱われます。仮想ドキュメントを
+	使う場合は、バッファ名を要求の URI に合わせてください。
+	completion.enabled が false の場合、返す候補はスニペット化などの UI 固有の
+	整形をしていません。
+	登録プロンプトには、変換していたバッファに attach されていた
+	クライアントを skkelua が attach します。
+>lua
+	vim.api.nvim_create_autocmd("InsertEnter", {
+		callback = function()
+			require("skkelua.lsp").start()
+		end,
+	})
+<
+候補には command "skkelua.accept" が付いており、サーバーが
+`executeCommandProvider` で宣言しています。クライアントが候補の確定時
+(キャンセル時ではなく) に |vim.lsp.Client:exec_cmd()| 相当で command を
+実行すると、ユーザー辞書への学習と [辞書登録] の登録プロンプトが動きます。
+command を実行しない UI では、これらは動きません。
+
+skkelua は UI の選択状態を問い合わせません。UI が選択した候補を pre-edit の
+位置へ挿入している間は、insertOnSelect の選択挿入と同じに扱います。
+- CTRL-Y / <CR> は、その候補を skkelua 自身の出力で確定して学習します
+- 続けて打つキーは、その候補を確定した上での入力になります
+- CTRL-W は挿入中の候補を消します。X と > も選択挿入中と同じです
+確定によるテキストの変更で UI が補完を再要求すると、空の応答が返って
+メニューが閉じます。
+
+Note: skkelua が有効な間、CTRL-Y は skkelua の |:lmap| が |:imap| より先に
+処理するため、UI の CTRL-Y マップには届きません。[辞書登録] 項目は挿入
+テキストが pre-edit のままでバッファから区別できず、他の補完ソースの候補は
+skkelua の候補ではないため、どちらも CTRL-Y ではかな確定・パススルーに
+なります。これらは skkelua がマップしていないキーで UI に確定させてください。
+
+==============================================================================
 MACRO                                                          *skkelua-macro*
 
 insert モードでの skkelua のキーは |:lmap| (言語マッピング) で張られ、有効な
@@ -380,9 +440,10 @@ insert モードでの skkelua のキーは |:lmap| (言語マッピング) で�
   再生時に改めて変換されます。
 - 補完メニュー (|skkelua-completion|) で選んだ候補の確定 (<C-y> / <CR>、
   選択中の候補に続けて打つキーも) は、skkelua 自身の出力 (pre-edit の
-  削除 + 候補の挿入) として記録されます。メニューを開く・選ぶ操作 (CTRL-N
-  など) も打鍵として記録されますが、再生時にメニューが開くかどうかに
-  関係なく同じ文字列が入ります。ただし [辞書登録] 項目の確定 (登録
+  削除 + 候補の挿入) として記録されます。他の補完 UI
+  (|skkelua-completion-extension|) が挿入した候補も同じです。メニューを
+  開く・選ぶ操作 (CTRL-N など) も打鍵として記録されますが、再生時に
+  メニューが開くかどうかに関係なく同じ文字列が入ります。ただし [辞書登録] 項目の確定 (登録
   プロンプト) は再生できません。
 
 |:lmap| は打鍵にしか適用されないため、他のマッピングや |feedkeys()| から
@@ -468,9 +529,20 @@ register_kanatable() でかな入力ルールを編集できます。
 	require("skkelua").register_kanatable("rom", {
 		["jj"] = "escape",           -- 機能名
 		["z,"] = { "―", "" },        -- {確定文字列, 残りフィード}
+		["mp"] = { "も*う", "" },  -- * で送り仮名の開始位置を指定
 		["xn"] = false,              -- 削除
 	})
 <
+確定文字列に * を含めると、そこから後ろを送り仮名として扱えます。
+
+複数のキーで入力するエントリの最後のキーを大文字にすると、そこまでの文字を
+見出し、* の後ろを送り仮名として変換を開始します。上の例では、"Omp" は
+▽おもう ですが、"OmP" は ▽おも*う になります。AZIK のように、1キーで語幹と
+送り仮名を入力する配列で使えます。
+文字としての * は \*、\ は \\ と書きます。エスケープしない * は確定文字列
+ごとに1つまでで、複数あるとエラーになります。* の前後どちらかが空の場合は
+文字として扱います。
+
 指定できる機能名: kakutei, kakuteiPassThrough, kakuteiSpace, newline, cancel,
 deletePreEdit, passThrough, purgeCandidate, disable, escape, henkanFirst,
 henkanForward, henkanBackward, henkanInput, registerWord, suffix, kakuteiFeed,
