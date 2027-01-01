@@ -169,22 +169,16 @@ local SELECTION_AWARE_FUNCTIONS = {
 }
 
 --- 補完メニューで選択中の skkelua の候補を、このキーで確定するかどうか。
---- 確定キー (<C-y> / <CR>) は常に確定する。insertOnSelect や、補完 UI が
---- 候補を挿入済み (inserted) の場合は候補がバッファへ入っており、続けて
---- 打つキーは (選択挿入中の word を扱う機能を除き) その候補を確定した上での
---- 入力になる。
---- それ以外の場合、選択は表示上のフォーカスだけなので、確定キー以外では
---- 確定しない (Space は skkelua 自身の候補送りになる)
+--- 確定キー (<C-y> / <CR>) は常に確定する。そのほかのキーは、skkelua の
+--- 候補が選択されていれば、その候補を確定した上での入力になる
+--- (選択挿入中の word を扱う機能を除く)。候補が選択されていなければ
+--- 確定しない (従来どおり skkelua への入りに流れる)
 ---@param notation_str string
 ---@param state_type string
----@param inserted boolean 候補がバッファへ挿入済みか
 ---@return boolean
-local function should_finalize_completion(notation_str, state_type, inserted)
+local function should_finalize_completion(notation_str, state_type)
 	if notation_str == "<c-y>" or notation_str == "<cr>" then
 		return true
-	end
-	if not (inserted or require("skkelua.config").config.completion.insertOnSelect) then
-		return false
 	end
 	local name = require("skkelua.keymap").function_name(state_type, notation_str)
 	return not SELECTION_AWARE_FUNCTIONS[name]
@@ -259,8 +253,7 @@ local function handle_impl(opts, vim_status)
 		local data = require("skkelua.lsp.list").item_data(
 			vim.tbl_get(sel_item or {}, "user_data", "nvim", "lsp", "completion_item")
 		)
-		local inserted = vim_status.completeType == "inserted"
-		if data and not data.register and should_finalize_completion(notation_str, context.state.type, inserted) then
+		if data and not data.register and should_finalize_completion(notation_str, context.state.type) then
 			-- 選択中の skkelua の候補は native の確定に任せず、自前の出力で確定する
 			prefix = finalize_completion(context, data, sel_item.word)
 			if notation_str == "<c-y>" or (notation_str == "<cr>" and config.eggLikeNewline) then
