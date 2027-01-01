@@ -136,13 +136,24 @@ t.test("selection-aware keys do not commit the insertOnSelect selection", functi
 	t.assert_true(not vim.startswith(ret.result, REVERT_CMD), ret.result)
 end)
 
-t.test("keys other than confirm keys do not commit without insertOnSelect", function()
+t.test("typing after a focused selection commits the selected item first without insertOnSelect", function()
 	require("skkelua.config").config.completion.insertOnSelect = false
 	setup_henkan_input()
-	-- フォーカスだけの選択なので Space は skkelua 自身の変換 (候補送り) になる
 	local lib = require("skkelua.store").get_library()
 	lib:register_henkan_result("okurinasi", "かんじ", "感じ")
+	-- フォーカスだけの選択でも、続けて打ったキーは選択中の候補を確定した上での入力になる
 	local ret = handle_key("<space>", selected_info("漢字"), "native")
+	t.assert_equals(REVERT_CMD .. "\b\b\b\b漢字 ", ret.result)
+	t.assert_equals("input", ret.state.phase)
+end)
+
+t.test("space without a focused selection advances candidates without insertOnSelect", function()
+	require("skkelua.config").config.completion.insertOnSelect = false
+	setup_henkan_input()
+	-- 候補が選択されていなければ Space は従来どおり skkelua 自身の変換 (候補送り)
+	local lib = require("skkelua.store").get_library()
+	lib:register_henkan_result("okurinasi", "かんじ", "感じ")
+	local ret = handle_key("<space>", { pum_visible = 1, selected = -1 }, "native")
 	t.assert_true(not vim.startswith(ret.result, REVERT_CMD), ret.result)
 	t.assert_equals("henkan", ret.state.phase)
 end)
