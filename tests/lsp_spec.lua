@@ -192,7 +192,7 @@ t.test("no candidates outside henkan input", function()
 	vim.cmd.bwipeout({ bang = true })
 end)
 
-t.test("candidates are hidden while the feed tail is romaji and shown once it is all kana", function()
+t.test("candidates are shown while the feed tail is romaji", function()
 	setup_library()
 	local lib = require("skkelua.store").get_library()
 	lib:register_henkan_result("okurinasi", "けん", "検")
@@ -224,20 +224,28 @@ t.test("candidates are hidden while the feed tail is romaji and shown once it is
 	t.assert_equals("▽け", skkelua.get_pre_edit())
 	t.assert_true(#lsp_mod._make_completion_list().items > 0, "all-kana feed should show candidates")
 
-	-- ▽けn (末尾が romaji): 候補を出さない
+	-- ▽けn (末尾が romaji): feed を展開した見出しの候補を出す
 	type_keys({ "n" })
 	t.assert_equals("▽けn", skkelua.get_pre_edit())
-	t.assert_equals(0, #lsp_mod._make_completion_list().items, "romaji tail should hide candidates")
-
-	-- ▽けん (すべてかな): 候補を出す
-	type_keys({ "n" })
-	t.assert_equals("▽けん", skkelua.get_pre_edit())
 	local list = lsp_mod._make_completion_list()
 	local by_label = {}
 	for _, item in ipairs(list.items) do
 		by_label[item.label] = item
 	end
+	t.assert_true(by_label["検"] ~= nil, "romaji tail should expand the feed into candidates")
+	-- 読みが未確定なので [辞書登録] は出ない
+	t.assert_true(by_label["[辞書登録]"] == nil, "register item should be hidden while the reading is undetermined")
+
+	-- ▽けん (すべてかな): 候補を出す
+	type_keys({ "n" })
+	t.assert_equals("▽けん", skkelua.get_pre_edit())
+	list = lsp_mod._make_completion_list()
+	by_label = {}
+	for _, item in ipairs(list.items) do
+		by_label[item.label] = item
+	end
 	t.assert_true(by_label["検"] ~= nil, "resolved feed should show candidates")
+	t.assert_true(by_label["[辞書登録]"] ~= nil, "register item should appear once the feed is resolved")
 
 	vim.cmd.bwipeout({ bang = true })
 end)
@@ -288,7 +296,7 @@ local function setup_state(keys)
 	return pre_edit
 end
 
-t.test("no candidates while okuri romaji is pending", function()
+t.test("okuri romaji tail shows expanded okuri candidates", function()
 	local skkelua = require("skkelua")
 	local lib = require("skkelua.store").get_library()
 	lib:register_henkan_result("okuriari", "おくr", "送")
@@ -296,15 +304,26 @@ t.test("no candidates while okuri romaji is pending", function()
 	skkelua.config({ completion = { enabled = true } })
 	skkelua._handle_request("enable", {}, vim_status)
 
-	-- ▽おく*r: 送りがまだ romaji (feed=r) なので候補を出さない
+	-- ▽おく*r (送りがまだ romaji): 送りのローマ字からありうる送り仮名を展開する
 	local pre_edit = setup_state({ "O", "k", "u", "R" })
 	t.assert_equals("▽おく*r", pre_edit)
 	t.assert_equals("input:okuriari", skkelua.phase())
-	t.assert_equals(0, #require("skkelua.lsp")._make_completion_list().items)
+
+	local list = require("skkelua.lsp")._make_completion_list()
+	local by_label = {}
+	for _, item in ipairs(list.items) do
+		by_label[item.label] = item
+	end
+	-- 語幹 + ありうる送り仮名の完成形が並ぶ
+	t.assert_true(by_label["送り"] ~= nil)
+	t.assert_true(by_label["送る"] ~= nil)
+	t.assert_true(by_label["遅れ"] ~= nil)
+	-- 完成しない送り (っ を作る rr など) は含まれない
+	t.assert_equals(nil, by_label["送っ"])
 	vim.cmd.bwipeout({ bang = true })
 end)
 
-t.test("okuriari completion with confirmed sokuon is hidden while romaji is pending", function()
+t.test("okuriari completion with confirmed sokuon expands the pending romaji", function()
 	local skkelua = require("skkelua")
 	local config = require("skkelua.config").config
 	local lib = require("skkelua.store").get_library()
@@ -313,10 +332,17 @@ t.test("okuriari completion with confirmed sokuon is hidden while romaji is pend
 	skkelua.config({ completion = { enabled = true } })
 	skkelua._handle_request("enable", {}, vim_status)
 
-	-- ▽うたが*っt (okuriFeed=っ が確定済みで feed=t が残る): romaji が残る間は候補を出さない
+	-- ▽うたが*っt (okuriFeed=っ が確定済みで feed=t が残る): 残りの feed を展開する
 	local pre_edit = setup_state({ "U", "t", "a", "g", "a", "T", "t" })
 	t.assert_equals("▽うたが*っt", pre_edit)
-	t.assert_equals(0, #require("skkelua.lsp")._make_completion_list().items)
+
+	local list = require("skkelua.lsp")._make_completion_list()
+	local by_label = {}
+	for _, item in ipairs(list.items) do
+		by_label[item.label] = item
+	end
+	t.assert_true(by_label["疑った"] ~= nil)
+	t.assert_true(by_label["疑って"] ~= nil)
 	vim.cmd.bwipeout({ bang = true })
 end)
 

@@ -38,6 +38,11 @@ local function register_midasi(phase)
 		end
 		return nil
 	end
+	-- 送りなし入力 (▽けn) の末尾に変換していない romaji が残っている間も
+	-- 登録する読みが定まらない
+	if state.feed ~= "" then
+		return nil
+	end
 	return state.henkanFeed
 end
 
@@ -61,11 +66,6 @@ function M.build(context)
 	local supported = phase == "input:okurinasi" or phase == "input:okuriari" or phase == "henkan"
 	if not skkelua.is_enabled() or not supported then
 		return empty, "inactive"
-	end
-	-- 入力の末尾に変換していない romaji が残っている間は候補を出さない
-	local state = require("skkelua.store").get_context().state
-	if state.type == "input" and state.feed ~= "" then
-		return empty
 	end
 	local pre_edit = skkelua.get_pre_edit()
 	-- 変換入力中はかなが無ければ出さない (henkan は候補が引けているので不要)
