@@ -233,6 +233,9 @@ t.test("candidates are shown while the feed tail is romaji", function()
 		by_label[item.label] = item
 	end
 	t.assert_true(by_label["検"] ~= nil, "romaji tail should expand the feed into candidates")
+	-- 末尾が romaji の間は filterText が pre-edit と照合しない展开見出しだと
+	-- クライアントが候補を除外するため、filterText は pre-edit そのもの
+	t.assert_equals("▽けn", by_label["検"].filterText)
 	-- 読みが未確定なので [辞書登録] は出ない
 	t.assert_true(by_label["[辞書登録]"] == nil, "register item should be hidden while the reading is undetermined")
 
@@ -245,6 +248,8 @@ t.test("candidates are shown while the feed tail is romaji", function()
 		by_label[item.label] = item
 	end
 	t.assert_true(by_label["検"] ~= nil, "resolved feed should show candidates")
+	-- 末尾がかなになった時点では続きのかな入力で絞り込める marker + 見出しに戻る
+	t.assert_equals("▽けん", by_label["検"].filterText)
 	t.assert_true(by_label["[辞書登録]"] ~= nil, "register item should appear once the feed is resolved")
 
 	vim.cmd.bwipeout({ bang = true })

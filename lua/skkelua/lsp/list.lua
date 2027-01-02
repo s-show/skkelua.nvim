@@ -72,6 +72,7 @@ function M.build(context)
 	if pre_edit == "" or (phase ~= "henkan" and skkelua.get_prefix() == "") then
 		return empty, "inactive"
 	end
+	local state = require("skkelua.store").get_context().state
 
 	-- カーソル前のテキストが pre-edit (▽かんじ) で終わっていることを確認し、
 	-- その開始位置を置換範囲にする
@@ -115,10 +116,12 @@ function M.build(context)
 				detail = c.midasi,
 				kind = vim.lsp.protocol.CompletionItemKind.Text,
 				-- クライアントは typed text と filterText を照合する。
-				-- 送りなし入力中は続きのかな入力で絞り込めるよう marker + 見出し、
-				-- それ以外 (送りあり入力・候補選択) は pre-edit そのもの
-				-- (絞り込みは isIncomplete の再リクエストが担う)
-				filterText = phase == "input:okurinasi" and (marker .. c.midasi) or pre_edit,
+				-- 送りなし入力 (末尾がかな) では続きのかな入力で絞り込めるよう
+				-- marker + 見出し。末尾に romaji が残っている間 (▽けn) は
+				-- 展開見出しと入力が照合せずクライアントが候補を全部除外する
+				-- ため pre-edit そのもの (送りあり入力と同じ。絞り込みは
+				-- isIncomplete の再リクエストが担う)
+				filterText = phase == "input:okurinasi" and state.feed == "" and (marker .. c.midasi) or pre_edit,
 				insertTextFormat = vim.lsp.protocol.InsertTextFormat.PlainText,
 				textEdit = {
 					range = range,
